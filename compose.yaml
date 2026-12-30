@@ -1,0 +1,45 @@
+# Lokaler Betrieb: App unter http://127.0.0.1:8080, die Datenbank ist von außen nicht erreichbar.
+name: antriebsdiagnose
+services:
+  db:
+    image: docker.io/library/postgres:18
+    environment:
+      POSTGRES_USER: diag
+      POSTGRES_DB: diag
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Zuerst ops/setup.sh ausführen}
+    volumes:
+      - data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "diag", "-d", "diag"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+  app:
+    build:
+      context: .
+      dockerfile: Containerfile
+    environment:
+      HOST: 0.0.0.0
+      PGHOST: db
+      PGUSER: diag
+      PGDATABASE: diag
+      PGPASSWORD: ${DB_PASSWORD:?Zuerst ops/setup.sh ausführen}
+      # Nur lokal ohne HTTPS. Auf dem EU-Server weglassen.
+      COOKIE_SECURE: "false"
+    ports:
+      - "127.0.0.1:8080:8080"
+    depends_on:
+      db:
+        condition: service_healthy
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8080/api/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+    restart: unless-stopped
+volumes:
+  data:

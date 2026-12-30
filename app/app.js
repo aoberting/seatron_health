@@ -1,8 +1,11 @@
 import * as E from "./engine.js";
+import { LISTS, TEXT, clean } from "./state.js";
 import { localCases } from "./localstore.js";
+import { remoteStore } from "./remotestore.js";
+import { exportCases, importCases, parseCases } from "./transfer.js";
 const $ = id => document.getElementById(id), KEY = "antriebsdiagnose.v1";
 const esc = v => String(v).replace(/[&<>"']/g, m => "&#" + m.charCodeAt(0) + ";");
-const LISTS = { symptoms: E.SYMPTOMS, dangers: E.DANGERS }, TEXT = ["hours", "rpm", "temp", "oil", "volt", "codes", "note"], SEL = ["motor", "gen", "cooling", "place", "horn"];
+const SEL = ["motor", "gen", "cooling", "place", "horn"];
 let s = E.emptyState(), demo = false, ai = "", caseId = null, all = false, res, dirty = false, sel = null, only = false, places = [], cardHtml = "";
 
 const opts = (o, f) => Object.entries(o).map(([k, v]) => `<option value="${k}">${esc(f(v))}</option>`).join("");
@@ -11,22 +14,6 @@ const horns = () => { $("horn").innerHTML = opts(E.hornsFor(s.motor), v => v.t);
 { const n = E.summary(); $("rules").textContent = `${n.approved} von ${n.total} Regeln sind fachlich freigegeben.`; }
 for (const k in LISTS) $(k).innerHTML = Object.entries(LISTS[k]).map(([id, t]) => `<label class="chip"><input type="checkbox" id="${k}-${id}" value="${id}">${esc(t)}</label>`).join("");
 
-// Gespeicherte Daten nur mit bekannten Feldern und Typen übernehmen.
-function clean(d) {
-  const o = E.emptyState(); if (!d || typeof d !== "object") return o;
-  if (E.MOTORS[d.motor]) o.motor = d.motor; if (E.COOLING[d.cooling]) o.cooling = d.cooling; if (E.GENS[d.gen]) o.gen = d.gen; if (E.hornsFor(o.motor)[d.horn]) o.horn = d.horn; if (d.place === "land") o.place = "land";
-  for (const k of TEXT) if (typeof d[k] === "string") o[k] = d[k].slice(0, 5000);
-  for (const k in LISTS) if (Array.isArray(d[k])) o[k] = d[k].filter(x => LISTS[k][x]);
-  o.wot = d.wot === true;
-  for (const k in d.checks || {}) if (E.CHECKS[k] && ["ok", "bad"].includes(d.checks[k])) o.checks[k] = d.checks[k];
-  if (Array.isArray(d.done)) o.done = E.CAUSES.map(c => c.id).filter(id => d.done.includes(id));
-  const r = d.rec; if (r && Array.isArray(r.points) && r.points.length && r.points.length <= 700) {
-    const n = v => typeof v === "number" && isFinite(v);
-    o.rec = { step: n(r.step) ? r.step : 1, dur: n(r.dur) ? r.dur : 0, count: n(r.count) ? r.count : 0, kind: String(r.kind || ""), name: String(r.name || ""), instances: n(r.instances) ? r.instances : 1,
-      points: r.points.filter(p => p && n(p.t)).map(p => { const q = { t: p.t }; for (const k of ["rpm", "temp", "oil", "volt"]) if (n(p[k])) q[k] = p[k]; if (Array.isArray(p.st)) q.st = p.st.filter(x => E.STATUS_TEXT[x]); return q; }) };
-  }
-  return o;
-}
 function fill() {
   horns();
   for (const k of [...SEL, ...TEXT]) $(k).value = s[k]; $("wot").checked = s.wot;
@@ -193,14 +180,15 @@ let local = false, col = null, docs = new Map(); $("save").disabled = true; $("a
 const title = d => { const q = E.diagnose(d); return q.causes[0]?.name || q.verdict.title; };
 function cases() {
   const L = [...docs].sort((a, b) => String(b[1].at).localeCompare(String(a[1].at)));
+  $("export").disabled = !L.length;
   $("casemsg").textContent = L.length ? (local ? "Diese Fälle liegen nur in diesem Browser." : "Nur Sie können diese Fälle sehen.") : "Noch kein Fall gespeichert. „Fall speichern“ legt den aktuellen Stand hier ab.";
   $("cases").innerHTML = L.map(([id, d]) => { const t = new Date(d.at), c = clean(d.state); return `<li><div><h3>${esc(title(c))}</h3><p class="small">${isNaN(t) ? "" : esc(t.toLocaleString("de-DE", { dateStyle: "medium", timeStyle: "short" })) + ", "}${esc(E.MOTORS[c.motor].name)}${d.demo === true ? ", Beispiel" : ""}</p></div><button data-o="${esc(id)}">Öffnen</button><button data-d="${esc(id)}">Löschen</button></li>`; }).join("");
 }
 $("save").addEventListener("click", async () => {
   if (!col) return; const b = $("save"), id = caseId || crypto.randomUUID(), snap = JSON.stringify(pack()); b.disabled = true; $("saved").textContent = "Wird gespeichert.";
   try { await col.doc(id).set({ at: new Date().toISOString(), demo, ai, state: JSON.parse(JSON.stringify(s)) }); if (snap === JSON.stringify(pack())) { caseId = id; dirty = false; $("saved").textContent = "Gespeichert"; keep(); } else $("saved").textContent = "Vorheriger Stand gespeichert"; }
-  catch { $("saved").textContent = "Speichern fehlgeschlagen. Bitte erneut versuchen."; }
-  b.disabled = false;
+  catch (x) { $("saved").textContent = x?.status ? "Nicht gespeichert. " + x.message : "Speichern fehlgeschlagen. Bitte erneut versuchen."; }
+  b.disabled = !col;
 });
 $("cases").addEventListener("click", async e => {
   const b = e.target.closest("button"); if (!b) return; const o = b.dataset.o, d = b.dataset.d;
@@ -210,12 +198,46 @@ $("cases").addEventListener("click", async e => {
 const watchCases = q => { docs = new Map(q.docs.map(d => [d.id, d.data() || {}])); cases(); };
 // Klickdummy außerhalb von Claude: Fälle im Browser, keine KI.
 function connectLocal() {
-  local = true; $("dummy").hidden = false; $("sa").hidden = true;
+  local = true; $("dummy").hidden = false; $("sa").hidden = true; $("transfer").hidden = false;
   try { col = localCases(localStorage); col.onSnapshot(watchCases); $("save").disabled = false; }
   catch { col = null; $("casemsg").textContent = "Dieser Browser erlaubt kein Speichern."; }
 }
+// Eigener Server: Fälle je Konto. Der Server setzt data-backend beim Ausliefern der Seite.
+let store = null;
+function signed(login) {
+  $("login").hidden = !!login; $("who").hidden = !login; $("who").firstElementChild.textContent = login ? `Angemeldet als ${login}.` : ""; $("transfer").hidden = !login;
+  col = login ? store.col : null; $("save").disabled = !login; if (!login) { docs = new Map(); $("cases").innerHTML = ""; $("casemsg").textContent = ""; $("transfermsg").textContent = ""; }
+}
+async function openRemote(login) { signed(login); if (!login) return; $("casemsg").textContent = "Fälle werden geladen."; await store.load(); store.col.onSnapshot(watchCases); }
+async function connectRemote() {
+  $("dummy").hidden = false; $("sa").hidden = true; $("edition").textContent = "Prototyp."; $("where").textContent = "";
+  store = remoteStore((...a) => fetch(...a), () => { signed(null); $("loginerr").textContent = "Die Sitzung ist abgelaufen. Bitte erneut anmelden, Ihre Eingaben bleiben erhalten."; });
+  try { await openRemote(await store.me()); } catch (x) { signed(null); $("loginerr").textContent = x.message; }
+}
+$("login").addEventListener("submit", async e => {
+  e.preventDefault(); const b = $("login").querySelector("button"); b.disabled = true; $("loginerr").textContent = "";
+  try { const login = await store.login($("user").value.trim(), $("pass").value); $("pass").value = ""; await openRemote(login); $("logout").focus({ preventScroll: true }); } catch (x) { $("loginerr").textContent = x.message; }
+  b.disabled = false;
+});
+// Beim Abmelden verschwindet auch der offene Fall, damit er auf fremden Geräten nicht stehen bleibt.
+$("logout").addEventListener("click", async e => {
+  const b = e.currentTarget; if (dirty && !demo && !b.dataset.sure) { b.dataset.sure = 1; b.textContent = "Ungespeicherte Eingaben verwerfen?"; return; }
+  delete b.dataset.sure; b.textContent = "Abmelden";
+  try { await store.logout(); signed(null); start(E.emptyState()); localStorage.removeItem(KEY); } catch (x) { $("casemsg").textContent = "Abmelden fehlgeschlagen. " + x.message; }
+});
+$("export").addEventListener("click", () => {
+  const u = URL.createObjectURL(new Blob([exportCases(docs)], { type: "application/json" })), a = Object.assign(document.createElement("a"), { href: u, download: `antriebsdiagnose-faelle-${new Date().toISOString().slice(0, 10)}.json` });
+  a.click(); setTimeout(() => URL.revokeObjectURL(u), 10000);
+});
+$("import").addEventListener("change", async e => {
+  const f = e.target.files[0], out = $("transfermsg"); e.target.value = ""; if (!f || !col) return; out.textContent = "Fälle werden übernommen.";
+  try {
+    const { cases, bad } = parseCases(await f.text()), n = await importCases(cases, docs, col), lost = n.failed + bad;
+    out.textContent = `${n.added} neu, ${n.updated} aktualisiert, ${n.skipped} schon vorhanden${lost ? `, ${lost} nicht übernommen` : ""}.`;
+  } catch (x) { out.textContent = x.message; }
+});
 async function connect() {
-  const cl = window.claude; if (!cl?.use) return connectLocal();
+  const cl = window.claude; if (!cl?.use) return document.documentElement.dataset.backend === "api" ? connectRemote() : connectLocal();
   cl.use("sample").then(x => { sample = x; if (x) $("ask").disabled = !!ctl; else $("sa").hidden = true; }).catch(() => { $("sa").hidden = true; });
   const off = () => { $("casemsg").textContent = "Speichern ist gerade nicht verfügbar. Eingaben bleiben in diesem Browser erhalten."; };
   try {

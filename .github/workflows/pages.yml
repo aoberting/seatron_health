@@ -15,9 +15,43 @@ jobs:
         with:
           node-version: 24
       - run: npm test
+  server:
+    runs-on: ubuntu-latest
+    services:
+      db:
+        image: postgres:18
+        env:
+          POSTGRES_USER: diag
+          POSTGRES_PASSWORD: nur-fuer-tests
+          POSTGRES_DB: diag_test
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U diag -d diag_test" --health-interval 5s --health-timeout 3s --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci
+        working-directory: server
+      - run: npm test
+        working-directory: server
+        env:
+          TEST_DATABASE_URL: postgres://diag:nur-fuer-tests@127.0.0.1:5432/diag_test
+  container:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: ops/setup.sh && docker compose up -d --build --wait --wait-timeout 90
+      - run: echo "ein langes Testpasswort" | docker compose exec -T app node admin.js add probe
+      - run: |
+          curl -sf -c c.txt -H 'Origin: http://127.0.0.1:8080' --json '{"login":"probe","password":"ein langes Testpasswort"}' http://127.0.0.1:8080/api/login
+          curl -sf -b c.txt http://127.0.0.1:8080/api/cases
+      - run: COMPOSE="docker compose" ops/backup.sh && COMPOSE="docker compose" ops/restore-test.sh
+      - if: failure()
+        run: docker compose logs
   deploy:
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-    needs: test
+    needs: [test, server, container]
     runs-on: ubuntu-latest
     permissions:
       pages: write

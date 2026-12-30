@@ -53,3 +53,5 @@ export function summary(reviews = REVIEWS, rules = RULES) {
   for (const r of rules) n[statusOf(r.id, reviews)]++;
   return n;
 }
+// Kennung des gesamten Regelstands, damit ein gespeicherter Fall sagt, womit er bewertet wurde.
+export const RULES_VERSION = fingerprint({ id: "all", name: "", source: "", text: RULES.map(fingerprint).join("") });
