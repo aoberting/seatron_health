@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --test --experimental-test-coverage --test-coverage-include=app/engine.js --test-coverage-include=app/localstore.js",
+    "test": "node --test --experimental-test-coverage --test-coverage-exclude=app/app.js --test-coverage-exclude=app/regeln.js --test-coverage-exclude=test/**",
     "start": "python3 -m http.server 8080 --bind 127.0.0.1 --directory app"
   }
 }

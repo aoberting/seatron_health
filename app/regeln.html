@@ -1,0 +1,15 @@
+<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Prüfliste der Regeln, Antriebsdiagnose</title><link rel="icon" href="data:,"><link rel="stylesheet" href="fonts.css">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f5f3ee,#0b1e2d);--card:light-dark(#fff,#12293b);--ink:light-dark(#0b1e2d,#f5f3ee);--soft:light-dark(#4a5a67,#b4c1cb);--line:light-dark(#d5d3cc,#2c4459);--act:light-dark(#0a5a8a,#7cc4ee);--ok:light-dark(#1c6b3c,#7fd6a0)}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 Inter,system-ui,sans-serif}main{max-width:1200px;margin:auto;padding:32px 24px 64px}
+h1,h2{font-family:"Space Grotesk",system-ui,sans-serif;line-height:1.2}h1{font-size:32px;margin:16px 0}h2{font-size:22px;margin:40px 0 12px}a{color:var(--act)}p{max-width:75ch}
+.tools{display:flex;flex-wrap:wrap;gap:12px;align-items:end;margin-top:24px}label{display:flex;flex-direction:column;gap:4px;font-size:15px;font-weight:500;min-width:0;max-width:100%}select,button{min-height:44px;max-width:100%;padding:8px 12px;font:inherit;color:inherit;background:var(--card);border:1px solid var(--soft);border-radius:4px}button{cursor:pointer}
+.scroll{overflow-x:auto}table{width:100%;min-width:720px;border-collapse:collapse;background:var(--card)}th,td{text-align:left;vertical-align:top;padding:10px 12px;border:1px solid var(--line);font-size:15px;overflow-wrap:anywhere}th:nth-child(1){width:25%}th:nth-child(3){width:20%}th:nth-child(4){width:16%}
+small{display:block;color:var(--soft);font-size:13px}.approved{color:var(--ok);font-weight:600}.stale{font-weight:600}
+@media print{:root{color-scheme:light}.tools,.back{display:none}main{max-width:none;padding:0}table{min-width:0}tr{break-inside:avoid}th,td{font-size:10px;padding:4px}small{font-size:9px}}
+</style></head><body><main><a class="back" href="./">Zurück zur Diagnose</a><h1>Prüfliste der Regeln</h1>
+<p><b id="sum"></b> Handbuchwerte sind aus dem ersten Prototyp übernommen und noch nicht erneut am Original geprüft. „Entwurf“ heißt: von einer KI vorgeschlagen, ohne Beleg.</p>
+<p>Eine Freigabe gilt genau für den gezeigten Inhalt. Ändert sich eine Regel, ändert sich ihr Prüfzeichen und die Freigabe verfällt.</p>
+<div class="tools"><label>Bereich<select id="group"></select></label><label>Quelle<select id="source"></select></label><button id="print">Drucken</button><span id="count" role="status"></span></div><div id="list"></div></main>
+<script type="module" src="regeln.js"></script></body></html>
