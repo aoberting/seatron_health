@@ -1,0 +1,15 @@
+# Vorlage für /etc/seatron/server.conf. Die ausgefüllte Datei bleibt auf dem Server und gehört nicht ins Repository.
+
+# Linux-Benutzer, der sich per SSH-Schlüssel anmelden darf.
+ADMIN_USER=
+
+# Name im Heimnetz. Der erste Teil wird Rechnername, die Fritzbox macht daraus <name>.fritz.box.
+SERVER_NAME=omen.fritz.box
+
+# Heimnetz der Fritzbox. WireGuard-Geräte der Fritzbox bekommen Adressen aus demselben Netz.
+LAN=192.168.178.0/24
+
+# Verschlüsselte Zweitkopie der Sicherung, zum Beispiel auf einer USB-Platte. Beides leer lassen oder beides setzen.
+# AGE_RECIPIENT ist der öffentliche Schlüssel (age1...). Der private Schlüssel gehört nicht auf diesen Server.
+BACKUP_COPY_DIR=
+AGE_RECIPIENT=

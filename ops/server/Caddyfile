@@ -1,0 +1,15 @@
+# HTTPS im Heimnetz mit eigener Zertifizierungsstelle. Kein Dienst im Internet nötig.
+{
+	admin off
+	skip_install_trust
+	auto_https disable_redirects
+	servers {
+		protocols h1 h2
+	}
+}
+
+{$SERVER_NAME} {
+	tls internal
+	log
+	reverse_proxy 127.0.0.1:8080
+}

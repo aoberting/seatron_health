@@ -1,0 +1,10 @@
+[Unit]
+Description=Container der Antriebsdiagnose mit aktuellen Grundabbildern neu bauen
+Requires=docker.service
+After=docker.service network-online.target seatron-backup.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+TimeoutStartSec=30min
+ExecStart=@ROOT@/ops/server/update.sh

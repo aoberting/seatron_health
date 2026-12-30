@@ -1,0 +1,9 @@
+[Unit]
+Description=Letzte Sicherung in einer Probedatenbank prüfen
+Requires=docker.service
+After=docker.service seatron-backup.service
+
+[Service]
+Type=oneshot
+Environment="COMPOSE=docker compose" BACKUPS=/var/backups/seatron
+ExecStart=@ROOT@/ops/restore-test.sh

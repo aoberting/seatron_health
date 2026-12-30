@@ -22,6 +22,7 @@ Prototyp zur Fehlersuche an Bootsantrieben, zuerst Volvo Penta 5.0 GXi. Liest nu
 | `app/state.js`, `transfer.js` | Fall prüfen, Fälle als Datei mitnehmen |
 | `server/` | Anmeldung, Fallspeicher, Datenbankschema |
 | `ops/` | Einrichten, Sichern, Wiederherstellung prüfen |
+| `ops/server/` | Abgesicherter Heimserver an der Fritzbox, siehe [Anleitung](ops/server/README.md) |
 | `app/index.html` | Aufbau, Gestaltung, Zeichnungen |
 
 `.github/workflows/pages.yml` testet jeden Push auf `main` und veröffentlicht danach nur den Ordner `app/`.

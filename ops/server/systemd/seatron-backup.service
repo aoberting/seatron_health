@@ -1,0 +1,8 @@
+[Unit]
+Description=Datenbank der Antriebsdiagnose sichern
+Requires=docker.service
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=@ROOT@/ops/server/backup.sh
