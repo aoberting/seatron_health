@@ -199,6 +199,9 @@ export function diagnose(s) {
     s.dangers.includes("wasser") && DANGER_TEXT.wasser,
     sea && "Besteht Gefahr für Personen, Notruf über UKW-Kanal 16 absetzen."].filter(Boolean).join(" ") };
   else if (stop) v = { level: "stop", title: "Motor abstellen", text: (sea ? "Boot erst aus der Gefahrenzone bringen und ankern. " : "") + "Mit abgestelltem Motor prüfen und erst wieder starten, wenn die Ursache gefunden ist." };
+  else if (findings.length && p.rpm === 0 && !rec) v = findings.every(f => f.flag === "volt_ruhe")
+    ? { level: "warn", title: "Batterie laden und prüfen", text: `Die Batterie liegt in Ruhe unter ${auto(lim("volt.rest"))} V. ${sea ? "Unnötige Verbraucher ausschalten und möglichst laden, bevor Sie sich auf den nächsten Start verlassen." : "Vor der nächsten Fahrt laden und erneut messen."}` }
+    : { level: "warn", title: "Vor dem Start prüfen", text: "Mindestens ein Wert ist auffällig, der Motor steht. Erst die Ursache klären, dann starten." };
   else if (findings.length) v = { level: "warn", title: "Last verringern und prüfen", text: "Mindestens ein Wert ist auffällig. " + (sea && isVP(s) && flags.has("temp_hi") ? FLUSH : sea ? "Mit wenig Gas den nächsten Hafen ansteuern und die Anzeigen beobachten." : "Vor der nächsten Fahrt die Ursache klären.") };
   else if (s.symptoms.length) v = { level: "warn", title: "Erst prüfen, dann tauschen", text: "Die Beobachtung passt zu mehreren Ursachen. Die Prüfungen unten grenzen sie ein." };
   else if (gaps.length) v = { level: "unknown", title: "Nicht beurteilbar", text: gapText + (sea ? " Bis das geklärt ist, Anzeigen beobachten und bei Alarm den Motor abstellen." : " Vor der nächsten Fahrt klären.") };

@@ -126,3 +126,15 @@ test("kurzer Anlassvorgang macht eine normale Aufzeichnung nicht unbeurteilbar",
 test("leicht negativer Öldruck durch Sensorrauschen zählt als fehlender Druck", () => {
   assert.equal(level({ rpm: "3000", oil: "-0,02" }), "stop");
 });
+
+/* ---------- Rat bei stehendem Motor ---------- */
+test("schwache Batterie bei stehendem Motor: laden statt Hafen ansteuern", () => {
+  const v = run({ rpm: "0", volt: "12,1" }).verdict;
+  assert.deepEqual([v.level, v.title], ["warn", "Batterie laden und prüfen"]);
+  assert.doesNotMatch(v.text, /Hafen ansteuern|Gas/);
+});
+test("anderer Befund bei stehendem Motor: kein Rat zum Weiterfahren", () => {
+  const v = run({ rpm: "0", temp: "84" }).verdict;
+  assert.equal(v.level, "warn"); assert.doesNotMatch(v.text, /Hafen ansteuern|Leerlauf/); assert.match(v.text, /steht/);
+});
+test("bei laufendem Motor bleibt der Rat zum Hafen", () => assert.match(run({ rpm: "3000", volt: "12,9" }).verdict.text, /Hafen ansteuern/));
