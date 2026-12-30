@@ -175,12 +175,74 @@ export function judge(p, s) {
   }
   if (has(p.volt)) {
     if (run && p.volt < 13.2) out.push({ flag: "volt_lo", key: "volt", level: "warn", text: `Bordspannung ${de(p.volt, 1)} V bei laufendem Motor, Laden erwartet ab 13,5 V`, src: "Prototyp" });
-    if (run && p.volt > 15.2) out.push({ flag: "volt_hi", key: "volt", level: "warn", text: `Bordspannung ${de(p.volt, 1)} V ist zu hoch`, src: "Prototyp" });
+    if (p.volt > 15.2) out.push({ flag: "volt_hi", key: "volt", level: "warn", text: `Bordspannung ${de(p.volt, 1)} V ist zu hoch`, src: "Prototyp" });
+    // Ohne Drehzahl ist unter 12,2 V trotzdem auffällig: zu wenig für Ruhe und für laufenden Motor.
+    if (!has(p.rpm) && p.volt < 12.2) out.push({ flag: "volt_ruhe", key: "volt", level: "warn", text: `Bordspannung ${de(p.volt, 1)} V ist mit und ohne laufenden Motor zu niedrig`, src: "Prototyp" });
     if (has(p.rpm) && p.rpm === 0 && p.volt < 12.2) out.push({ flag: "volt_ruhe", key: "volt", level: "warn", text: `Ruhespannung ${de(p.volt, 1)} V, die Batterie ist weitgehend leer`, src: "Prototyp" });
   }
   if (has(p.rpm) && p.rpm > (m.limit ?? m.wot[1])) out.push({ flag: "rpm_hi", key: "rpm", level: "warn", text: m.limit ? `${de(p.rpm)} U/min liegen über dem Drehzahlbegrenzer von ${de(m.limit)}` : `${de(p.rpm)} U/min liegen über dem Vollgasbereich bis ${de(m.wot[1])}`, src: "Handbuch" });
   if (run && p.wot && p.rpm < m.wot[0]) out.push({ flag: "rpm_lo", key: "rpm", level: "warn", text: `Vollgas erreicht nur ${de(p.rpm)} U/min, vorgesehen sind ${de(m.wot[0])} bis ${de(m.wot[1])}`, src: "Handbuch" });
   return out;
+}
+
+/* ---------- Lücken: was sich nicht beurteilen lässt ---------- */
+// Technisch mögliche Werte. Außerhalb liegt ein Tippfehler oder Sensorausfall vor, kein Motorzustand. Grenzen: Entwurf.
+export const VALUES = {
+  rpm: { name: "Drehzahl", unit: "U/min", min: 0, max: 9000 }, temp: { name: "Kühlmittel", unit: "°C", min: -30, max: 150 },
+  oil: { name: "Öldruck", unit: "bar", min: -0.5, max: 15 }, volt: { name: "Bordspannung", unit: "V", min: 0, max: 20 },
+};
+const KEYS = Object.keys(VALUES);
+export const plausible = (k, v) => v >= VALUES[k].min && v <= VALUES[k].max;
+// Fehlertext zu einem Eingabefeld, null bei leerem oder gültigem Feld.
+export function inputIssue(k, raw) {
+  if (!String(raw ?? "").trim()) return null;
+  const v = num(raw), q = VALUES[k];
+  if (v === null) return `${q.name}: Die Eingabe ist keine Zahl.`;
+  return plausible(k, v) ? null : `${q.name}: ${de(v, v % 1 ? 1 : 0)} ${q.unit} ist nicht möglich, erwartet werden ${de(q.min, q.min % 1 ? 1 : 0)} bis ${de(q.max)}.`;
+}
+
+// Messwerte, für die der Bezug fehlt. Ergebnis: [{key, text}]
+export function pointGaps(p, s) {
+  const out = [], has = k => typeof p[k] === "number", m = MOTORS[s.motor], add = (key, text) => out.push({ key, text });
+  const known = judge(p, s).map(f => f.key), cranking = p.rpm > 0 && p.rpm <= 500;
+  if (has("oil") && !has("rpm")) add("oil_rpm", "Öldruck: Dazu fehlt die Drehzahl.");
+  if (has("volt") && !has("rpm") && !known.includes("volt")) add("volt_rpm", "Bordspannung: Dazu fehlt die Drehzahl, bei stehendem Motor 0 eintragen.");
+  if (cranking && (has("oil") || has("volt")) && !known.includes("volt")) add("crank", "Öldruck und Bordspannung: Unter 500 U/min gibt es dafür keinen Richtwert.");
+  if (has("oil") && p.rpm > 500 && p.rpm < 2000 && m.idleOil === null && p.oil < 1.24 && !known.includes("oil")) add("oil_idle", `Öldruck ${de(p.oil, 2)} bar: Unter 2.000 U/min liegt für diesen Motor kein Handbuchwert vor.`);
+  return out;
+}
+
+const splitPlausible = p => {
+  const ok = { ...p }, bad = [];
+  for (const k of KEYS) if (p[k] !== undefined && !plausible(k, p[k])) { delete ok[k]; bad.push(k); }
+  return { ok, bad };
+};
+const cleanRecording = rec => rec && { ...rec, points: rec.points.map(p => splitPlausible(p).ok) };
+
+function recordingGaps(raw, rec, s) {
+  if (!raw) return [];
+  const bad = new Set(raw.points.flatMap(p => splitPlausible(p).bad)), any = k => rec.points.some(p => p[k] !== undefined), out = [];
+  for (const k of bad) out.push({ key: "rec_bad_" + k, text: `Aufzeichnung: ${VALUES[k].name} enthält unmögliche Werte, sie wurden nicht ausgewertet.` });
+  if (!any("rpm")) for (const k of ["oil", "volt"]) if (any(k)) out.push({ key: "rec_rpm_" + k, text: `Aufzeichnung: ${VALUES[k].name} ist ohne Drehzahl nicht beurteilbar.` });
+  // Kurze Lücken, etwa beim Anlassen, zählen wie Befunde erst ab 3 s.
+  const last = {}; let n = 0, prev = null;
+  for (const p of rec.points) {
+    if (prev !== null && p.t - prev > Math.max(5, rec.step * 3)) { n = 0; for (const k of KEYS) delete last[k]; }
+    prev = p.t;
+    for (const k of KEYS) if (p[k] !== undefined) last[k] = p[k];
+    const g = pointGaps(last, s).find(x => x.key === "oil_idle"); n = g ? n + 1 : 0;
+    if (n * rec.step >= 3) { out.push({ key: "rec_oil_idle", text: `Aufzeichnung: ${g.text}` }); break; }
+  }
+  return out;
+}
+
+const NO_CODE = /^(keine?r?|nein|ohne|-|–)\.?$/i;
+export const codesKnown = s => isVP(s) && (s.gen === "f" || s.gen === "unknown");
+function codeGaps(s) {
+  const raw = String(s.codes || "").trim(); if (!raw || NO_CODE.test(raw)) return [];
+  const got = codesIn(raw); if (!got.length) return [{ key: "codes", text: "Fehlercodes: In der Eingabe steht kein vierstelliger Code." }];
+  const miss = codesKnown(s) ? got.filter(k => !CODES[k]) : got; if (!miss.length) return [];
+  return [{ key: "codes", text: `Fehlercode ${miss.join(", ")}: ${codesKnown(s) ? "steht nicht im Codeverzeichnis." : "Für diesen Motor ist keine Codeliste hinterlegt."}` }];
 }
 
 const median = a => { if (!a.length) return null; const b = [...a].sort((x, y) => x - y), h = b.length >> 1; return b.length % 2 ? b[h] : (b[h - 1] + b[h]) / 2; };
@@ -251,11 +313,11 @@ const ALIAS = { uebertemp: "temp_hi", oeldruck: "oil_lo", spannung: "volt_lo", d
 
 export function diagnose(s) {
   const p = { wot: s.wot };
-  for (const k of ["rpm", "temp", "oil", "volt"]) { const v = num(s[k]); if (v !== null) p[k] = v; }
-  const findings = [...judge(p, s), ...judgeRecording(s.rec, s)];
+  for (const k of KEYS) if (!inputIssue(k, s[k])) { const v = num(s[k]); if (v !== null) p[k] = v; }
+  const rec = cleanRecording(s.rec), findings = [...judge(p, s), ...judgeRecording(rec, s)];
+  const gaps = [...KEYS.map(k => ({ key: k, text: inputIssue(k, s[k]) })).filter(g => g.text), ...pointGaps(p, s), ...codeGaps(s), ...recordingGaps(s.rec, rec, s)];
   const h = HORNS[s.horn]; if (h?.level) findings.push({ flag: h.flag || "horn", level: h.level, text: h.text, src: "Handbuch" });
-  const known = isVP(s) && (s.gen === "f" || s.gen === "unknown");
-  if (known) for (const k of codesIn(s.codes)) if (CODES[k]) findings.push({ flag: CODES[k].flag, level: CODES[k].level, src: "Codeverzeichnis", text: `Code ${k}: ${CODES[k].t}${s.gen === "unknown" ? ", gültig für GXi-F" : ""}` });
+  if (codesKnown(s)) for (const k of codesIn(s.codes)) if (CODES[k]) findings.push({ flag: CODES[k].flag, level: CODES[k].level, src: "Codeverzeichnis", text: `Code ${k}: ${CODES[k].t}${s.gen === "unknown" ? ", gültig für GXi-F" : ""}` });
   const flags = new Set(findings.flatMap(f => [f.flag, ALIAS[f.flag]].filter(Boolean)));
 
   const all = CAUSES.filter(x => !(x.id === "kuehlmittel" && s.cooling === "std")).map(x => {
@@ -283,7 +345,8 @@ export function diagnose(s) {
 
   const stop = findings.some(f => f.level === "stop") || s.symptoms.some(k => k === "heiss" || k === "oel")
     || causes.some(x => x.proven && x.id === "oelverduennt");
-  const sea = s.place === "see";
+  const sea = s.place === "see", gapText = gaps.map(g => g.text).join(" ");
+  const missing = KEYS.filter(k => p[k] === undefined && !rec?.points.some(q => q[k] !== undefined)).map(k => VALUES[k].name);
   let v;
   if (s.dangers.length) v = { level: "stop", title: s.dangers.includes("wasser") && s.dangers.length === 1 ? "Erst das Wasser stoppen" : "Nicht starten", text: [
     s.dangers.includes("benzin") && "Zündung und Verbraucher aus, keine Funken, Motorraum lüften. Erst wenn das Leck gefunden und der Geruch weg ist, weitermachen.",
@@ -293,9 +356,11 @@ export function diagnose(s) {
   else if (stop) v = { level: "stop", title: "Motor abstellen", text: (sea ? "Boot erst aus der Gefahrenzone bringen und ankern. " : "") + "Mit abgestelltem Motor prüfen und erst wieder starten, wenn die Ursache gefunden ist." };
   else if (findings.length) v = { level: "warn", title: "Last verringern und prüfen", text: "Mindestens ein Wert ist auffällig. " + (sea && isVP(s) && flags.has("temp_hi") ? "Leerlauf, kurz rückwärts, dann vorwärts einkuppeln, das kann den Einlass freispülen. Fällt die Temperatur nicht in 2 bis 3 Minuten, abstellen." : sea ? "Mit wenig Gas den nächsten Hafen ansteuern und die Anzeigen beobachten." : "Vor der nächsten Fahrt die Ursache klären.") };
   else if (s.symptoms.length) v = { level: "warn", title: "Erst prüfen, dann tauschen", text: "Die Beobachtung passt zu mehreren Ursachen. Die Prüfungen unten grenzen sie ein." };
-  else if (Object.keys(p).length > 1 || s.rec) v = { level: "ok", title: "Keine Auffälligkeit gefunden", text: "Die vorhandenen Werte liegen im erwarteten Bereich. Das ersetzt keine Wartung und keine Prüfung vor Ort." };
+  else if (gaps.length) v = { level: "unknown", title: "Nicht beurteilbar", text: gapText + (sea ? " Bis das geklärt ist, Anzeigen beobachten und bei Alarm den Motor abstellen." : " Vor der nächsten Fahrt klären.") };
+  else if (Object.keys(p).length > 1 || s.rec) v = { level: "ok", title: "Keine Auffälligkeit gefunden", text: "Die vorhandenen Werte liegen im erwarteten Bereich. " + (missing.length ? `Nicht eingetragen: ${missing.join(", ")}. ` : "") + "Das ersetzt keine Wartung und keine Prüfung vor Ort." };
   else v = { level: "none", title: "Was macht der Antrieb?", text: "Beobachtung wählen, Messwerte eintragen oder eine Aufzeichnung laden. Die Auswertung erscheint sofort." };
-  return { findings, causes, cleared, checks, verdict: v, flags: [...flags] };
+  if (v.level === "warn" && gaps.length) v = { ...v, text: `${v.text} Nicht beurteilt: ${gapText}` };
+  return { findings, gaps, causes, cleared, checks, verdict: v, flags: [...flags] };
 }
 
 /* ---------- Aufzeichnungen einlesen ---------- */

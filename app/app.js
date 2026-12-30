@@ -1,4 +1,5 @@
 import * as E from "./engine.js";
+import { localCases } from "./localstore.js";
 const $ = id => document.getElementById(id), KEY = "antriebsdiagnose.v1";
 const esc = v => String(v).replace(/[&<>"']/g, m => "&#" + m.charCodeAt(0) + ";");
 const LISTS = { symptoms: E.SYMPTOMS, dangers: E.DANGERS }, TEXT = ["hours", "rpm", "temp", "oil", "volt", "codes", "note"], SEL = ["motor", "gen", "cooling", "place", "horn"];
@@ -59,7 +60,7 @@ function draw() {
 function card(p) {
   const C = $("card"), open = new Set([...C.querySelectorAll("details[open]")].map(d => d.dataset.k)); let h;
   const item = (k, t, badge, cls, body) => `<details data-k="${k}"${open.has(k) ? " open" : ""}><summary><span>${esc(t)}</span><span class="tagb ${cls}">${esc(badge)}</span></summary><div class="more">${body}</div></details>`;
-  if (!p) h = `<h3>${res.verdict.level === "ok" ? "Keine Fundstelle" : "Noch keine Angaben"}</h3><p>${res.verdict.level === "ok" ? "Die eingetragenen Werte sind unauffällig. Weitere Beobachtungen können Sie jederzeit ergänzen." : "Tragen Sie Beobachtungen, Messwerte oder eine Aufzeichnung ein. Die Markierungen erscheinen dann auf Boot und Cockpit."}</p><a href="#in-obs">Beobachtungen eintragen</a><a href="#in-val">Messwerte eintragen</a>`;
+  if (!p) h = `<h3>${{ ok: "Keine Fundstelle", unknown: "Nicht beurteilbar" }[res.verdict.level] || "Noch keine Angaben"}</h3><p>${res.verdict.level === "unknown" ? esc(res.gaps.map(g => g.text).join(" ")) : res.verdict.level === "ok" ? "Die eingetragenen Werte sind unauffällig. Weitere Beobachtungen können Sie jederzeit ergänzen." : "Tragen Sie Beobachtungen, Messwerte oder eine Aufzeichnung ein. Die Markierungen erscheinen dann auf Boot und Cockpit."}</p><a href="#in-obs">Beobachtungen eintragen</a><a href="#in-val">Messwerte eintragen</a>`;
   else {
     const f = [...p.findings].sort((a, b) => (b.level === "stop") - (a.level === "stop")), c = p.causes[0], x = p.cleared[0];
     // Bei reinen Messbefunden führt die Karte zur Ursache, die diesen Befund am besten erklärt.
@@ -75,7 +76,7 @@ function card(p) {
   }
   C.dataset.l = p ? p.level : "empty"; if (h !== cardHtml) C.innerHTML = cardHtml = h;
 }
-const BADGE = { stop: "Sofort handeln", warn: "Prüfen", ok: "Unauffällig", none: "Bereit" };
+const BADGE = { stop: "Sofort handeln", warn: "Prüfen", unknown: "Angaben fehlen", ok: "Unauffällig", none: "Bereit" };
 function render() {
   const A = document.activeElement, own = A?.closest?.("#over,#checks") && ["p", "x", "c"].find(k => A.dataset[k]), box = own && (A.closest("#checks") ? "#checks" : A.closest("#card") ? "#card" : "#maps");
   const again = own && `${box} [data-${own}="${A.dataset[own]}"]` + (own === "c" ? `[data-a="${A.dataset.a}"]` : "");
@@ -85,11 +86,12 @@ function show() {
   res = E.diagnose(s); const v = res.verdict, V = $("verdict");
   V.dataset.l = v.level; V.children[0].textContent = BADGE[v.level]; V.children[1].textContent = v.title; V.children[2].textContent = v.text;
   $("demo").hidden = !demo; draw();
-  const bad = ["rpm", "temp", "oil", "volt"].filter(k => { const b = s[k].trim() && E.num(s[k]) === null; $(k).classList.toggle("bad", !!b); return b; });
-  $("numerr").textContent = bad.length ? "Bitte nur Zahlen eintragen, zum Beispiel 3,2. Markierte Felder werden nicht ausgewertet." : "";
+  const bad = ["rpm", "temp", "oil", "volt"].filter(k => { const b = !!E.inputIssue(k, s[k]); $(k).classList.toggle("bad", b); $(k).setAttribute("aria-invalid", b); return b; });
+  $("numerr").textContent = bad.length ? `${bad.map(k => E.inputIssue(k, s[k])).join(" ")} Markierte Felder werden nicht ausgewertet.` : "";
   $("genbox").hidden = !E.isVP(s);
-  const got = E.codesIn(s.codes), miss = got.filter(k => !E.CODES[k]), can = E.isVP(s) && ["f", "unknown"].includes(s.gen);
+  const got = E.codesIn(s.codes), miss = got.filter(k => !E.CODES[k]), can = E.codesKnown(s);
   $("codeinfo").textContent = !can ? "Für diesen Motor ist noch keine Codeliste hinterlegt. Die Codes werden nur zum Fall gespeichert." : miss.length ? `Nicht im Verzeichnis: ${miss.join(", ")}.` : "Vierstellige Codes wie 0524 werden nach dem Codeverzeichnis für GXi-F gedeutet.";
+  $("sg").hidden = !res.gaps.length; $("gaps").innerHTML = res.gaps.map(g => `<li>${esc(g.text)}</li>`).join("");
   $("sf").hidden = !res.findings.length;
   $("finds").innerHTML = [...res.findings].sort((a, b) => (b.level === "stop") - (a.level === "stop")).map(f => `<li><span class="${f.level}">${esc(f.text)}${f.rec && f.at != null ? `, auffällig ab ${E.clock(f.at)}` : ""}</span><small>${esc(f.src === "Handbuch" ? "Wert aus Handbuch" : f.src === "Prototyp" ? "Entwurf, ungeprüft" : f.src)}</small></li>`).join("");
   $("sc").hidden = !res.causes.length; const list = all ? res.causes : res.causes.slice(0, 4), top = Math.max(8, res.causes[0]?.score || 0);
@@ -156,13 +158,14 @@ function prompt() {
     `Gefahren: ${s.dangers.map(k => E.DANGERS[k]).join(", ") || "keine gemeldet"}`, `Beobachtungen: ${s.symptoms.map(k => E.SYMPTOMS[k]).join(", ") || "keine"}`, `Warnton: ${E.HORNS[s.horn].t}`,
     `Messwerte: Drehzahl ${s.rpm || "-"} U/min, Kühlmittel ${s.temp || "-"} °C, Öldruck ${s.oil || "-"} bar, Spannung ${s.volt || "-"} V${s.wot ? ", bei Vollgas" : ""}`,
     `Einstufung der Regeln: ${res.verdict.title}`, `Befunde: ${res.findings.map(f => f.text + (f.at != null ? ` (ab ${E.clock(f.at)} der Aufzeichnung)` : "") + ` [${f.src}]`).join("; ") || "keine"}`,
+    `Nicht beurteilbar: ${res.gaps.map(g => g.text).join(" ") || "nichts"}`,
     `Rangfolge der Regeln: ${res.causes.slice(0, 6).map(c => `${c.name} (${c.strength})`).join("; ") || "leer"}`,
     `Erledigte Prüfungen: ${Object.entries(s.checks).map(([k, a]) => `${E.CHECKS[k].q} ${a === "ok" ? E.CHECKS[k].yes : E.CHECKS[k].no}`).join("; ") || "keine"}`, `Vom Nutzer als erledigt markiert: ${s.done.map(id => E.CAUSES.find(c => c.id === id).name).join("; ") || "nichts"}`, `Fehlercodes laut Nutzer: ${s.codes || "keine"}`, `Notiz des Nutzers: ${s.note || "keine"}`];
   if (s.rec) { const p = s.rec.points, n = Math.max(1, Math.ceil(p.length / 40)); L.push("Aufzeichnung, Auszug (s;U/min;°C;bar;V):\n" + p.filter((_, i) => i % n === 0).map(q => [q.t, q.rpm ?? "", q.temp ?? "", q.oil ?? "", q.volt ?? ""].join(";")).join("\n")); }
   return `Du unterstützt einen erfahrenen Bootseigner bei der Fehlersuche an einem Benzin-Einbaumotor mit Z-Antrieb. Ordne den Fall ein.
 
 Regeln:
-- Sicherheit zuerst. Schwäche eine Einstufung wie "Motor abstellen" oder "Nicht starten" nie ab.
+- Sicherheit zuerst. Schwäche eine Einstufung wie "Motor abstellen" oder "Nicht starten" nie ab. Gib keine Entwarnung für Angaben, die unter "Nicht beurteilbar" stehen.
 - Nur Analyse und Prüfschritte. Keine Anleitung zum Beschreiben des Steuergeräts, zum Löschen von Fehlercodes oder zum Umgehen von Schutzfunktionen, Neutral- oder Notschaltern.
 - Erfinde keine Teilenummern, Drehmomente, Sollwerte oder Codebedeutungen. Fehlercodes nur so deuten, wie sie unter Befunde mit [Codeverzeichnis] stehen. Bei allen anderen auf die Herstellerunterlagen verweisen.
 - Trenne Beleg und Vermutung. Sage klar, welche Angabe fehlt.
@@ -185,11 +188,11 @@ $("ask").addEventListener("click", async () => {
 $("halt").addEventListener("click", () => { stopAi(); $("ai").textContent = ai; });
 
 /* ---------- Fälle ---------- */
-let col = null, docs = new Map(); $("save").disabled = true; $("ask").disabled = true;
+let local = false, col = null, docs = new Map(); $("save").disabled = true; $("ask").disabled = true;
 const title = d => { const q = E.diagnose(d); return q.causes[0]?.name || q.verdict.title; };
 function cases() {
   const L = [...docs].sort((a, b) => String(b[1].at).localeCompare(String(a[1].at)));
-  $("casemsg").textContent = L.length ? "Nur Sie können diese Fälle sehen." : "Noch kein Fall gespeichert. „Fall speichern“ legt den aktuellen Stand hier ab.";
+  $("casemsg").textContent = L.length ? (local ? "Diese Fälle liegen nur in diesem Browser." : "Nur Sie können diese Fälle sehen.") : "Noch kein Fall gespeichert. „Fall speichern“ legt den aktuellen Stand hier ab.";
   $("cases").innerHTML = L.map(([id, d]) => { const t = new Date(d.at), c = clean(d.state); return `<li><div><h3>${esc(title(c))}</h3><p class="small">${isNaN(t) ? "" : esc(t.toLocaleString("de-DE", { dateStyle: "medium", timeStyle: "short" })) + ", "}${esc(E.MOTORS[c.motor].name)}${d.demo === true ? ", Beispiel" : ""}</p></div><button data-o="${esc(id)}">Öffnen</button><button data-d="${esc(id)}">Löschen</button></li>`; }).join("");
 }
 $("save").addEventListener("click", async () => {
@@ -203,14 +206,21 @@ $("cases").addEventListener("click", async e => {
   if (o && docs.has(o)) { if (dirty && !demo && !b.dataset.sure) { b.dataset.sure = 1; b.textContent = "Eingaben verwerfen?"; return; } const c = docs.get(o); $("recinfo").textContent = ""; start(clean(c.state), { caseId: o, ai: typeof c.ai === "string" ? c.ai : "", demo: c.demo === true }); scrollTo({ top: 0, behavior: calm() }); }
   if (d) { if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = "Wirklich löschen?"; return; } b.disabled = true; try { await col.doc(d).delete(); if (caseId === d) { caseId = null; keep(); } } catch { b.disabled = false; b.textContent = "Löschen fehlgeschlagen"; } }
 });
+const watchCases = q => { docs = new Map(q.docs.map(d => [d.id, d.data() || {}])); cases(); };
+// Klickdummy außerhalb von Claude: Fälle im Browser, keine KI.
+function connectLocal() {
+  local = true; $("dummy").hidden = false; $("sa").hidden = true;
+  try { col = localCases(localStorage); col.onSnapshot(watchCases); $("save").disabled = false; }
+  catch { col = null; $("casemsg").textContent = "Dieser Browser erlaubt kein Speichern."; }
+}
 async function connect() {
-  const cl = window.claude; if (!cl?.use) { $("casemsg").textContent = "Speichern und KI funktionieren nur auf der veröffentlichten Seite."; return; }
+  const cl = window.claude; if (!cl?.use) return connectLocal();
   cl.use("sample").then(x => { sample = x; if (x) $("ask").disabled = !!ctl; else $("sa").hidden = true; }).catch(() => { $("sa").hidden = true; });
   const off = () => { $("casemsg").textContent = "Speichern ist gerade nicht verfügbar. Eingaben bleiben in diesem Browser erhalten."; };
   try {
     const [db, user] = await Promise.all([cl.use("db"), cl.use("user")]), id = db && user && await user.id(); if (!id) return off();
     col = db.collection("data/users/" + id); $("save").disabled = false; const w = setTimeout(off, 10000);
-    col.onSnapshot(q => { clearTimeout(w); docs = new Map(q.docs.map(d => [d.id, d.data() || {}])); cases(); }, () => { clearTimeout(w); off(); });
+    col.onSnapshot(q => { clearTimeout(w); watchCases(q); }, () => { clearTimeout(w); off(); });
   } catch { off(); }
 }
 

@@ -1,7 +1,9 @@
 <!DOCTYPE html>
 <html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Antriebsdiagnose</title>
+<meta name="robots" content="noindex,nofollow">
 <meta name="claude:search" content="Diagnose-App für Bootsantriebe, Prototyp für Volvo Penta 5.0 GXi mit Z-Antrieb, dazu MerCruiser 4.5L und 6.2L. Man wählt Beobachtungen, trägt Messwerte ein oder lädt eine Aufzeichnung und erhält Einstufung, wahrscheinliche Ursachen und nächste Prüfschritte. Zeigt Fundstellen auf einem Sportboot von oben und im Cockpit. Motordiagnose, Fehlersuche, boat engine troubleshooting.">
+<link rel="icon" href="data:,">
 <link rel="stylesheet" href="fonts.css">
 <style>
 /* Farben aus der seatron.org UX/UI-Designbeschreibung: Tiefsee, Lagune, Strom, Gischt, Schiefer, Signal, Fehler, Erfolg */
@@ -26,6 +28,8 @@ button:hover,.file:hover{background:var(--tint)}button.main{background:var(--act
 #verdict .badge{grid-column:1/-1;justify-self:start;padding:4px 12px;font-size:15px;font-weight:600;border-radius:4px;border:1.5px solid currentColor}
 #verdict h1{font-size:clamp(32px,4.4vw,48px);line-height:1.08}#verdict p{max-width:62ch}
 #verdict[data-l=stop] .badge{background:var(--fehler);border-color:var(--fehler);color:#fff}#verdict[data-l=warn] .badge{background:var(--signal);border-color:var(--signal);color:var(--navy)}#verdict[data-l=ok] .badge{background:var(--erfolg);border-color:var(--erfolg);color:#fff}
+#dummy{background:var(--signal);color:var(--navy);padding-block:10px;font-size:15px}
+#gaps li{padding:12px 0;border-bottom:1px solid var(--line)}
 #demo{background:var(--tint);padding-block:8px}#demo .in{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center}#demo p{flex:1 1 340px}
 /* Übersicht */
 #over{padding-block:40px 56px}#over>p{max-width:66ch;margin-top:8px;color:var(--soft)}
@@ -83,6 +87,7 @@ footer{padding-block:32px 40px;font-size:15px;background:#0b1e2d;color:#c3ced6}f
 @media(max-width:520px){.row.four{grid-template-columns:repeat(2,minmax(0,1fr))}#finds li{flex-direction:column;gap:2px}#card .more{padding-left:0}#card summary{flex-wrap:wrap}#card summary span:first-of-type{flex:1 1 calc(100% - 32px)}#card .tagb{margin-left:24px}#top b{flex-basis:100%}}
 </style></head><body>
 <header class="in" id="top"><b>Antriebsdiagnose</b><button id="fresh">Neuer Fall</button><button id="save" class="main">Fall speichern</button><span id="saved" class="small" role="status"></span></header>
+<div id="dummy" role="note" hidden><div class="in"><b>Klickdummy.</b> Abschaltgrenzen, Ursachen und Prüfschritte sind ungeprüfte Entwürfe. Nicht für Entscheidungen an Bord verwenden. Gespeicherte Fälle bleiben in diesem Browser.</div></div>
 <div id="sea"><div class="in"><div id="verdict" aria-live="polite"><span class="badge"></span><h1></h1><p></p></div></div></div>
 <div id="demo" hidden><div class="in"><p><b>Beispiel geladen.</b> Diese Fahrt ist erfunden und zeigt, wie eine Auswertung aussieht.</p><button id="own">Eigenen Fall beginnen</button></div></div>
 <main><div class="in" id="over"><h2>Wo die Probleme sind</h2>
@@ -142,6 +147,7 @@ footer{padding-block:32px 40px;font-size:15px;background:#0b1e2d;color:#c3ced6}f
 <section><h2>Aufzeichnung</h2><p class="small">CSV mit Zeit und Messspalten oder CAN-Mitschnitt im candump-Format mit NMEA-2000-Motordaten. Die Datei wird nur im Browser gelesen.</p><div class="btns gap"><label class="file">Datei auswählen<input type="file" id="file" accept=".csv,.txt,.log,.tsv"></label><button id="example">Beispielfahrt laden</button><button id="norec" hidden>Aufzeichnung entfernen</button></div><p id="recinfo" class="gap" role="status"></p><div id="plots"></div></section>
 <section><h2>Notizen</h2><label class="f">Fehlercodes vom Display oder Diagnosegerät<input type="text" id="codes" autocomplete="off"></label><p class="small" id="codeinfo" role="status"></p><label class="f gap">Was ist passiert?<textarea id="note"></textarea></label></section>
 </div><div>
+<section id="sg"><h2>Nicht beurteilt</h2><ul id="gaps"></ul></section>
 <section id="sf"><h2>Auffällige Werte</h2><ul id="finds"></ul></section>
 <section id="sc"><h2>Wahrscheinliche Ursachen</h2><ul id="causes"></ul><button id="more" class="gap"></button></section>
 <section id="sk"><h2>Nächste Prüfung</h2><ul id="checks"></ul></section>
