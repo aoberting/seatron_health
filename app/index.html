@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Antriebsdiagnose</title>
+<meta name="claude:search" content="Diagnose-App für Bootsantriebe, Prototyp für Volvo Penta 5.0 GXi mit Z-Antrieb, dazu MerCruiser 4.5L und 6.2L. Man wählt Beobachtungen, trägt Messwerte ein oder lädt eine Aufzeichnung und erhält Einstufung, wahrscheinliche Ursachen und nächste Prüfschritte. Zeigt Fundstellen auf einem Sportboot von oben und im Cockpit. Motordiagnose, Fehlersuche, boat engine troubleshooting.">
+<link rel="stylesheet" href="fonts.css">
+<style>
+/* Farben aus der seatron.org UX/UI-Designbeschreibung: Tiefsee, Lagune, Strom, Gischt, Schiefer, Signal, Fehler, Erfolg */
+:root{color-scheme:light dark;--navy:#0b1e2d;--strom:#2fd3c8;--signal:#e8a33d;--fehler:#c2413a;--erfolg:#2e7d4f;
+--bg:light-dark(#f5f3ee,#0b1e2d);--card:light-dark(#fff,#132b3d);--ink:light-dark(#0b1e2d,#f5f3ee);--soft:light-dark(#566572,#a9b7c1);--line:light-dark(#d9d6cd,#2b4557);--edge:light-dark(#7b8891,#7e909d);
+--act:light-dark(#0e6f78,#2fd3c8);--onact:light-dark(#fff,#0b1e2d);--tint:light-dark(#e4eeed,#17394a);--red:light-dark(#b23830,#ff9b94);--green:light-dark(#2e7d4f,#7fd3a0);
+--body:light-dark(#fff,#132b3d);--glass:light-dark(#dfe6e8,#28485b);--shade:light-dark(#eeece5,#0f2434);--draw:light-dark(#0b1e2d,#c9d6de);--faint:light-dark(#8b979f,#6c8393)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 17px/1.6 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,h4{font-family:"Space Grotesk",system-ui,sans-serif;font-weight:600;line-height:1.2;margin:0;text-wrap:balance}
+h2{font-size:28px}h3{font-size:20px}h4{font-size:17px}p{margin:0}[hidden]{display:none!important}
+.in{max-width:1328px;margin:auto;padding-inline:24px}
+#top{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;padding-block:12px}#top b{font:600 20px "Space Grotesk",sans-serif;margin-right:auto}
+button,.file,select,input,textarea{font:inherit;color:inherit}
+button,.file{min-height:48px;padding:8px 20px;border:1.5px solid var(--act);background:none;color:var(--act);border-radius:8px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;font-weight:500;text-align:center;line-height:1.3}
+button:hover,.file:hover{background:var(--tint)}button.main{background:var(--act);color:var(--onact)}button.main:hover{background:color-mix(in srgb,var(--act),var(--ink) 18%)}button:disabled{opacity:.55;cursor:default}
+.file input{position:absolute;opacity:0;width:1px;height:1px}
+:is(button,select,input,textarea,a,summary):focus-visible,.file:focus-within,.chip:focus-within{outline:2px solid var(--act);outline-offset:3px}
+#sea{background:#0b1e2d;color:#f5f3ee;border-bottom:3px solid var(--strom)}
+#verdict{padding-block:24px 28px;display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:8px 48px;align-items:end}
+#verdict .badge{grid-column:1/-1;justify-self:start;padding:4px 12px;font-size:15px;font-weight:600;border-radius:4px;border:1.5px solid currentColor}
+#verdict h1{font-size:clamp(32px,4.4vw,48px);line-height:1.08}#verdict p{max-width:62ch}
+#verdict[data-l=stop] .badge{background:var(--fehler);border-color:var(--fehler);color:#fff}#verdict[data-l=warn] .badge{background:var(--signal);border-color:var(--signal);color:var(--navy)}#verdict[data-l=ok] .badge{background:var(--erfolg);border-color:var(--erfolg);color:#fff}
+#demo{background:var(--tint);padding-block:8px}#demo .in{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center}#demo p{flex:1 1 340px}
+/* Übersicht */
+#over{padding-block:40px 56px}#over>p{max-width:66ch;margin-top:8px;color:var(--soft)}
+#bar{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:center;margin-block:20px 24px}
+.seg{display:inline-flex;border:1.5px solid var(--act);border-radius:8px;overflow:hidden}.seg button{border:0;border-radius:0;outline-offset:-5px}.seg button[aria-pressed=true]{background:var(--act);color:var(--onact)}.seg button[aria-pressed=true]:focus-visible{outline-color:var(--onact)}.seg button+button{border-left:1.5px solid var(--act)}
+.key{display:inline-flex;gap:8px;align-items:center;font-size:15px}
+.pin{flex:none;display:inline-grid;place-items:center;width:26px;height:26px;border-radius:6px;background:var(--signal);color:var(--navy);font:600 15px/1 Inter,sans-serif;font-variant-numeric:tabular-nums}
+.pin.first{border-radius:50%;background:var(--fehler);color:#fff}.pin.clear{border-radius:50%;background:var(--erfolg);color:#fff}.key .pin{width:18px;height:18px;font-size:11px}
+#maps{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,8fr);gap:0 56px;align-items:start}
+#maps h3{font-size:17px;margin-bottom:8px}#left,#right{display:grid;gap:24px}
+.map{position:relative}#boat{max-width:400px;margin-inline:auto;width:100%}#helm{max-width:680px;width:100%}.map svg{display:block;width:100%;height:auto}
+.map svg *{vector-effect:non-scaling-stroke}
+.map .b{fill:var(--body);stroke:var(--draw);stroke-width:1.5;stroke-linejoin:round}.map .s{fill:var(--shade);stroke:var(--draw);stroke-width:1.5;stroke-linejoin:round}.map .g{fill:var(--glass);stroke:var(--draw);stroke-width:1.5;stroke-linejoin:round}
+.map .l{fill:none;stroke:var(--draw);stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}.map .f{fill:none;stroke:var(--faint);stroke-width:1.2;stroke-linecap:round;stroke-linejoin:round}.map .d{stroke-dasharray:5 4}.map .k{fill:var(--draw)}
+.dot{position:absolute;width:38px;height:38px;min-height:0;padding:0;border:0;border-radius:50%;transform:translate(-50%,-50%);background:none!important;outline-offset:0}
+.dot[aria-pressed=true]{z-index:2}.dot[aria-pressed=true] .pin{width:36px;height:36px;font-size:18px;box-shadow:0 0 0 2px var(--bg),0 0 0 5px var(--act)}.dot[aria-pressed=true] .pin:not(.first,.clear){border-radius:9px}
+.dot:hover .pin{box-shadow:0 0 0 2px var(--bg),0 0 0 4px var(--act)}
+#none ul{display:grid;gap:8px}#none button{width:100%;justify-content:flex-start;gap:12px;background:var(--card);border-color:var(--line);color:var(--ink);text-align:left}#none button[aria-pressed=true]{border-color:var(--act);box-shadow:0 0 0 1.5px var(--act)}
+#card{background:var(--card);border:1px solid var(--line);border-top:4px solid var(--signal);border-radius:0 0 8px 8px;padding:20px 24px 24px;scroll-margin:16px}
+#card[data-l=first]{border-top-color:var(--fehler)}#card[data-l=clear]{border-top-color:var(--erfolg)}#card[data-l=empty]{border-top-color:var(--act)}
+#card .pr{font-size:15px;font-weight:600}#card[data-l=first] .pr{color:var(--red)}#card[data-l=clear] .pr{color:var(--green)}
+#card h3{font-size:24px;margin:2px 0 8px}#card h4{margin:20px 0 4px}#card>*{max-width:72ch}
+#card details{border-top:1px solid var(--line)}#card details:last-of-type{border-bottom:1px solid var(--line)}
+#card summary{display:flex;gap:4px 16px;align-items:center;min-height:48px;padding:8px 0;cursor:pointer;list-style:none}#card summary::-webkit-details-marker{display:none}
+#card summary::before{content:"";flex:none;width:8px;height:8px;border:solid var(--act);border-width:0 2px 2px 0;transform:rotate(-45deg);transition:transform .2s}#card details[open] summary::before{transform:rotate(45deg)}
+#card summary span:first-of-type{flex:1}#card .tagb{flex:none;font-size:14px;font-weight:500;padding:2px 10px;border-radius:4px;background:var(--tint)}#card .tagb.stop{background:var(--fehler);color:#fff}#card .tagb.warn{background:var(--signal);color:var(--navy)}#card .tagb.okay{background:var(--erfolg);color:#fff}
+#card .more{padding:0 0 16px 24px;display:grid;gap:12px}#card .loc{margin-top:16px}#card a{color:var(--act);font-weight:500;display:inline-block;padding-block:8px;margin-right:20px}
+#back{display:none}
+@media(prefers-reduced-motion:no-preference){#card.in2{animation:rise .24s ease-out}@keyframes rise{from{opacity:0;transform:translateY(8px)}}}
+/* Eingaben und Auswertung */
+#band{background:var(--shade);border-block:1px solid var(--line)}
+#work{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.12fr);gap:64px;padding-block:48px 24px}
+section{margin-bottom:40px;scroll-margin:16px}section>h2{margin-bottom:16px}
+.row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}.row.four{grid-template-columns:repeat(4,minmax(0,1fr))}
+label.f{display:flex;flex-direction:column;gap:4px;font-weight:500;font-size:15px;justify-content:flex-end}
+select,input[type=text],textarea{width:100%;min-height:48px;padding:9px 12px;border:1px solid var(--edge);border-radius:4px;background:var(--card);font-size:17px;font-weight:400}
+#rpm,#temp,#oil,#volt,#hours,#codes{font-family:"IBM Plex Mono",monospace;font-weight:500;font-variant-numeric:tabular-nums}
+textarea{min-height:96px;resize:vertical}input.bad{border-color:var(--red);border-width:2px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}.chip{min-height:44px;display:inline-flex;align-items:center;gap:8px;padding:6px 14px;border:1px solid var(--edge);border-radius:8px;cursor:pointer;background:var(--card)}
+.chip input{width:18px;height:18px;margin:0;accent-color:var(--act)}.chip:has(:checked){border-color:var(--act);background:var(--tint);font-weight:500;box-shadow:inset 0 0 0 .5px var(--act)}
+fieldset{border:0;padding:0;margin:0 0 24px}legend{font-weight:500;font-size:15px;padding:0;margin-bottom:8px}
+.gap{margin-top:16px}.small{font-size:15px;color:var(--soft)}.btns{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+ul{list-style:none;margin:0;padding:0}
+#finds li{padding:12px 0;border-bottom:1px solid var(--line);display:flex;gap:16px;justify-content:space-between;align-items:baseline}#finds .stop{font-weight:600;color:var(--red)}#finds small{flex:none;color:var(--soft);font-size:14px}
+#causes li{padding:16px 0;border-bottom:1px solid var(--line)}#causes .h{display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 16px;align-items:baseline}#causes .h span{font-size:15px;color:var(--soft)}#causes .h span.p{color:var(--act);font-weight:600}
+.bar{height:6px;border-radius:3px;overflow:hidden;background:var(--line);margin:8px 0}.bar b{display:block;height:100%;background:var(--act)}
+#checks li{padding:16px 0;border-bottom:1px solid var(--line)}#checks li:first-child{background:var(--card);padding:20px;border:1px solid var(--line);border-radius:8px}#checks li.no{color:var(--soft)}#checks .btns{margin-top:12px}[data-c][aria-pressed=true]{background:var(--act);color:var(--onact)}
+#ai{white-space:pre-wrap;margin-top:16px;max-width:70ch}#ai:empty{display:none}
+#plots{display:grid;gap:16px;margin-top:16px}#plots svg{display:block;width:100%;height:92px;overflow:visible}#plots .t{display:flex;justify-content:space-between;font-size:15px}#plots .t b{font-weight:500}#plots .t span{font-family:"IBM Plex Mono",monospace;font-weight:500}
+#plots path{fill:none;stroke:var(--act);stroke-width:2}#plots line{stroke:var(--red);stroke-width:1.5;stroke-dasharray:5 4}#plots text{font-size:14px;fill:var(--soft)}
+#store{padding-block:40px 48px}#cases li{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)}#cases li div{flex:1 1 260px}
+footer{padding-block:32px 40px;font-size:15px;background:#0b1e2d;color:#c3ced6}footer .in{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:32px}footer b{color:#f5f3ee}
+.err{color:var(--red);font-weight:500}
+@media(max-width:860px){.in{padding-inline:16px}#verdict,#work,#maps,footer .in{grid-template-columns:minmax(0,1fr)}#work{gap:0}#maps{gap:32px}#left,#right{display:contents}#boatbox{order:1}#helmbox{order:2}#none{order:3}#card{order:4}#back{display:inline-flex;margin-top:16px}#over{padding-block:28px 40px}h2{font-size:24px}#card{padding:16px 16px 20px}}
+@media(max-width:520px){.row.four{grid-template-columns:repeat(2,minmax(0,1fr))}#finds li{flex-direction:column;gap:2px}#card .more{padding-left:0}#card summary{flex-wrap:wrap}#card summary span:first-of-type{flex:1 1 calc(100% - 32px)}#card .tagb{margin-left:24px}#top b{flex-basis:100%}}
+</style></head><body>
+<header class="in" id="top"><b>Antriebsdiagnose</b><button id="fresh">Neuer Fall</button><button id="save" class="main">Fall speichern</button><span id="saved" class="small" role="status"></span></header>
+<div id="sea"><div class="in"><div id="verdict" aria-live="polite"><span class="badge"></span><h1></h1><p></p></div></div></div>
+<div id="demo" hidden><div class="in"><p><b>Beispiel geladen.</b> Diese Fahrt ist erfunden und zeigt, wie eine Auswertung aussieht.</p><button id="own">Eigenen Fall beginnen</button></div></div>
+<main><div class="in" id="over"><h2>Wo die Probleme sind</h2>
+<p>Wählen Sie eine Markierung, um den Befund zu lesen. Die Zahl nennt die Anzahl der Hinweise. Ein Ausrufezeichen steht für eine auffällige Anzeige oder eine gemeldete Gefahr.</p>
+<div id="bar"><div class="seg" role="group" aria-label="Markierungen filtern"><button id="fall" aria-pressed="true"></button><button id="fclear" aria-pressed="false"></button></div><span class="key"><i class="pin first"></i>Zuerst erledigen</span><span class="key"><i class="pin"></i>Bald prüfen</span><span class="key"><i class="pin clear">✓</i>Erledigt</span></div>
+<div id="maps"><div id="left"><div id="boatbox"><h3>Das Boot von oben</h3><div class="map" id="boat">
+<svg viewBox="0 0 360 760" aria-hidden="true">
+<path class="b" d="M180 14C252 58 320 188 324 330L318 604Q316 624 296 624H64Q44 624 42 604L36 330C40 188 108 58 180 14Z"/>
+<path class="f" d="M180 34C242 78 306 196 310 330L305 598Q304 611 292 611H68Q56 611 55 598L50 330C54 196 118 78 180 34Z"/>
+<path class="f" d="M180 62C204 82 226 110 242 140M180 62C156 82 134 110 118 140"/><path class="k" d="M174 40h12l-6-14z"/>
+<rect class="s" x="150" y="112" width="60" height="56" rx="12"/><path class="f" d="M160 122h40v36h-40z"/><path class="l" d="M172 168h16"/>
+<path class="l" d="M108 128l-9 14M252 128l9 14M46 420v18M314 420v18M52 588v16M308 588v16"/>
+<path class="f d" d="M78 176C96 120 134 68 172 40M282 176C264 120 226 68 188 40"/>
+<path class="s" d="M68 262Q72 236 92 222Q180 176 268 222Q288 236 292 262V398Q292 408 282 408H78Q68 408 68 398Z"/>
+<path class="g" d="M58 268Q60 226 86 210Q180 158 274 210Q300 226 302 268L290 268Q286 238 266 227Q180 182 94 227Q74 238 70 268Z"/><path class="f" d="M180 183v-1M132 194l-8-15M228 194l8-15"/>
+<path class="b" d="M206 236Q242 238 276 256V272H206Z"/><ellipse class="l" cx="240" cy="276" rx="19" ry="7"/><path class="l" d="M240 270v-7M280 288v-16M276 288h9"/>
+<path class="b" d="M84 256Q116 240 154 236V272H84Z"/><path class="f" d="M94 262h48"/>
+<rect class="b" x="212" y="296" width="56" height="44" rx="9"/><path class="l" d="M212 334Q240 344 268 334V346Q240 356 212 346Z"/><rect class="b" x="92" y="296" width="56" height="44" rx="9"/><path class="l" d="M92 334Q120 344 148 334V346Q120 356 92 346Z"/>
+<circle class="f" cx="180" cy="306" r="9"/><rect class="f d" x="146" y="326" width="68" height="50" rx="7"/>
+<path class="b" d="M78 374h206v26q0 8-8 8H86q-8 0-8-8z"/><path class="f" d="M146 374v34M214 374v34M84 398h194"/>
+<rect class="s" x="92" y="418" width="194" height="194" rx="8"/><path class="f" d="M98 424h182v182H98z"/>
+<path class="b" d="M136 456h88l8 14v112l-14 16h-76l-14-16V470z"/><path class="b" d="M112 474h26v92h-26q-8 0-8-8v-76q0-8 8-8zM222 474h26q8 0 8 8v76q0 8-8 8h-26z"/>
+<path class="f" d="M121 482v76M239 482v76M138 490h12M138 514h12M138 538h12M210 490h12M210 514h12M210 538h12"/>
+<rect class="b" x="152" y="504" width="56" height="62" rx="8"/><path class="f" d="M160 514h40M160 556h40"/><circle class="l" cx="180" cy="536" r="17"/><circle class="b" cx="180" cy="486" r="13"/>
+<circle class="b" cx="118" cy="446" r="16"/><circle class="b" cx="242" cy="446" r="16"/><circle class="b" cx="180" cy="442" r="15"/><path class="l" d="M118 430H242M118 462L172 455M188 455L242 462"/><circle class="k" cx="118" cy="446" r="2"/><circle class="k" cx="242" cy="446" r="2"/><circle class="k" cx="180" cy="442" r="2"/>
+<rect class="b" x="250" y="484" width="26" height="26" rx="3"/><rect class="b" x="246" y="578" width="34" height="22" rx="9"/><rect class="b" x="168" y="574" width="24" height="26" rx="8"/><path class="l" d="M180 600v24"/>
+<rect class="b" x="60" y="576" width="30" height="34" rx="3"/><path class="l" d="M67 576v-5M83 576v-5M65 587h6M79 587h6M82 584v6"/>
+<path class="b" d="M164 624h32v10l-4 5 4 5-4 5 4 5H164l4-5-4-5 4-5-4-5z"/><path class="b" d="M118 626h10v42h-10zM232 626h10v42h-10z"/><path class="l" d="M123 668v10l38 4M237 668v10l-38 4"/>
+<path class="b" d="M156 656h48l8 14v20q0 14-20 18h-24q-20-4-20-18v-20z"/><path class="f" d="M154 676h10M154 682h10M154 688h10M180 660v44"/>
+<path class="b" d="M172 708h16v12h-16z"/><path class="b" d="M172 722Q136 712 128 728Q142 742 172 736ZM188 722Q224 712 232 728Q218 742 188 736Z"/><path class="b" d="M171 716h18v24l-9 10-9-10z"/>
+<path class="f d" d="M70 624v30q0 10 10 10h26M290 624v30q0 10-10 10h-26"/>
+</svg></div></div>
+<div id="none"><h3>Nicht an einer Stelle</h3><ul></ul></div></div>
+<div id="right"><div id="helmbox"><h3>Cockpit, vom Fahrersitz</h3><div class="map" id="helm">
+<svg viewBox="0 0 640 420" aria-hidden="true">
+<path class="g" d="M22 122Q44 40 116 20Q300 -4 500 18Q584 34 620 122Q300 34 22 122Z"/><path class="f" d="M112 22L96 90M506 20L528 82M180 58l44-34M206 60l40-36"/>
+<path class="b" d="M14 128Q30 104 110 88Q300 54 520 84Q612 100 626 130L618 218Q612 240 588 240H516L500 330Q498 338 488 338H98Q86 338 82 328L66 312H40Q26 312 24 298Z"/>
+<path class="f" d="M24 140Q130 100 300 98Q510 98 616 142"/>
+<path class="s" d="M108 178Q108 104 180 100Q285 92 392 100Q464 104 464 178V232Q464 250 446 250H126Q108 250 108 232Z"/>
+<rect class="b" x="258" y="75" width="54" height="17" rx="8"/><path class="f" d="M268 83h34"/>
+<g id="gauges"><circle class="b" cx="230" cy="150" r="42"/><circle class="b" cx="340" cy="150" r="42"/><circle class="b" cx="148" cy="135" r="27"/><circle class="b" cx="422" cy="135" r="27"/><circle class="b" cx="148" cy="217" r="27"/><circle class="b" cx="422" cy="217" r="27"/>
+<path class="l" d="M204 176A36 36 0 1 1 256 176M314 176A36 36 0 1 1 366 176M340 150L320 132"/><path class="f" d="M134 148A20 20 0 1 1 162 148M408 148A20 20 0 1 1 436 148M134 230A20 20 0 1 1 162 230M408 230A20 20 0 1 1 436 230"/><circle class="k" cx="340" cy="150" r="3"/></g>
+<rect class="s" x="28" y="122" width="66" height="58" rx="6"/><path class="f" d="M36 132h20M36 140h12M36 170h50"/>
+<path class="f" d="M32 206H94V300H40z"/><path class="b" d="M38 214h20v18H38zM64 214h20v18H64zM39 284h20v13H39zM64 284h20v13H64z"/><path class="l" d="M43 223h10M69 223h10M44 290h10M69 290h10"/>
+<rect class="s" x="482" y="112" width="122" height="78" rx="8"/><path class="f" d="M490 120h106v62H490zM496 168q18-30 34-12t32-14 28-8"/><path class="l" d="M530 204h30"/>
+<circle class="b" cx="285" cy="300" r="98"/><circle class="s" cx="285" cy="300" r="82"/><path class="b" d="M204 288Q244 282 258 276Q285 262 312 276Q326 282 366 288V304Q330 306 318 318Q306 334 296 382H274Q264 334 252 318Q240 306 204 304Z"/><circle class="b" cx="285" cy="300" r="27"/>
+<circle class="b" cx="452" cy="306" r="17"/><path class="l" d="M452 323q-4 26 16 34t10 30"/><circle class="b" cx="414" cy="306" r="11"/><path class="l" d="M414 300v12"/>
+<path class="s" d="M518 252H606Q618 252 620 264L628 396Q628 408 616 408H512Q500 408 501 396L508 264Q509 252 518 252Z"/><path class="b" d="M534 328h58q8 0 8 8v40q0 8-8 8h-58q-8 0-8-8v-40q0-8 8-8z"/><path class="b" d="M552 352L550 268H574L574 352Q563 362 552 352Z"/><rect class="b" x="540" y="246" width="44" height="34" rx="13"/><path class="f" d="M538 320Q563 308 590 320M536 376h54"/>
+<path class="f d" d="M196 408h64M310 408h64"/>
+</svg></div></div>
+<article id="card" aria-live="polite"></article></div></div></div>
+<div id="band"><div class="in" id="work"><div>
+<section id="in-motor"><h2>Motor</h2><div class="row"><label class="f">Modell<select id="motor"></select></label><label class="f" id="genbox">Ausführung laut Typenschild<select id="gen"></select></label><label class="f">Kühlung<select id="cooling"></select></label><label class="f">Standort<select id="place"><option value="see">Unterwegs auf dem Wasser</option><option value="land">Im Hafen oder an Land</option></select></label><label class="f">Betriebsstunden<input type="text" inputmode="decimal" id="hours" autocomplete="off"></label></div></section>
+<section id="in-obs"><h2>Beobachtungen</h2><fieldset><legend>Sofort wichtig</legend><div class="chips" id="dangers"></div></fieldset><fieldset><legend>Was fällt auf?</legend><div class="chips" id="symptoms"></div></fieldset><label class="f">Warnton<select id="horn"></select></label></section>
+<section id="in-val"><h2>Messwerte</h2><div class="row four"><label class="f">Drehzahl in U/min<input type="text" inputmode="decimal" id="rpm" autocomplete="off"></label><label class="f">Kühlmittel in °C<input type="text" inputmode="decimal" id="temp" autocomplete="off"></label><label class="f">Öldruck in bar<input type="text" inputmode="decimal" id="oil" autocomplete="off"></label><label class="f">Spannung in V<input type="text" inputmode="decimal" id="volt" autocomplete="off"></label></div>
+<div class="chips gap"><label class="chip"><input type="checkbox" id="wot">Bei Vollgas gemessen</label></div><p id="numerr" class="err" role="alert"></p></section>
+<section><h2>Aufzeichnung</h2><p class="small">CSV mit Zeit und Messspalten oder CAN-Mitschnitt im candump-Format mit NMEA-2000-Motordaten. Die Datei wird nur im Browser gelesen.</p><div class="btns gap"><label class="file">Datei auswählen<input type="file" id="file" accept=".csv,.txt,.log,.tsv"></label><button id="example">Beispielfahrt laden</button><button id="norec" hidden>Aufzeichnung entfernen</button></div><p id="recinfo" class="gap" role="status"></p><div id="plots"></div></section>
+<section><h2>Notizen</h2><label class="f">Fehlercodes vom Display oder Diagnosegerät<input type="text" id="codes" autocomplete="off"></label><p class="small" id="codeinfo" role="status"></p><label class="f gap">Was ist passiert?<textarea id="note"></textarea></label></section>
+</div><div>
+<section id="sf"><h2>Auffällige Werte</h2><ul id="finds"></ul></section>
+<section id="sc"><h2>Wahrscheinliche Ursachen</h2><ul id="causes"></ul><button id="more" class="gap"></button></section>
+<section id="sk"><h2>Nächste Prüfung</h2><ul id="checks"></ul></section>
+<section id="sa"><h2>Einschätzung durch KI</h2><p class="small">Claude liest Angaben, Notizen und Befunde dieses Falls und ordnet sie ein. Die KI hat keine Verbindung zum Boot.</p><div class="btns gap"><button id="ask" class="main">Fall einschätzen lassen</button><button id="halt" hidden>Abbrechen</button></div><p id="aierr" class="err" role="alert"></p><div id="ai"></div></section>
+</div></div>
+<div id="store"><div class="in"><h2>Gespeicherte Fälle</h2><p id="casemsg" class="gap">Fälle werden geladen.</p><ul id="cases"></ul></div></div>
+</main><footer><div class="in"><p><b>Nur lesen.</b> Die App sendet nichts an das Steuergerät und löscht keine Fehlercodes.</p><p><b>Grenzwerte.</b> Für den 5.0 GXi stammen Öldruck, Normaltemperatur, Vollgasbereich und Alarm aus dem Volvo-Penta-Handbuch 7743722 (2004, GXi-E), die Codes aus 7746872 (2006, GXi-F). Für MerCruiser gilt 90-8M0128973 (2017). Abschaltgrenzen für Temperatur und alle Spannungsgrenzen sind Prototyp-Werte.</p><p><b>Ursachen und Prüfschritte.</b> Von einer KI entworfen und noch nicht fachlich freigegeben. Sie ersetzen keine Werkstatt.</p></div></footer>
+<script type="module" src="app.js"></script></body></html>
